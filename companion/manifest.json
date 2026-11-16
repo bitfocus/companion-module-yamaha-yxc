@@ -1,0 +1,31 @@
+{
+	"$schema": "../node_modules/@companion-module/base/assets/manifest.schema.json",
+	"type": "connection",
+	"id": "yamaha-yxc",
+	"name": "Yamaha AV Receiver (MusicCast / YXC)",
+	"shortname": "yxc",
+	"description": "Control Yamaha AV receivers and MusicCast devices over the Yamaha Extended Control (YXC) HTTP API",
+	"version": "0.0.0",
+	"license": "MIT",
+	"repository": "git+https://github.com/bitfocus/companion-module-yamaha-yxc.git",
+	"bugs": "https://github.com/bitfocus/companion-module-yamaha-yxc/issues",
+	"maintainers": [
+		{
+			"name": "Tarald Moe Bjølseth",
+			"github": "taraldmoe"
+		}
+	],
+	"runtime": {
+		"type": "node22",
+		"api": "nodejs-ipc",
+		"apiVersion": "0.0.0",
+		"entrypoint": "../src/main.js",
+		"permissions": {
+			"filesystem": true
+		}
+	},
+	"legacyIds": [],
+	"manufacturer": "Yamaha",
+	"products": ["AV Receiver (RX-V, RX-A, TSR, CX-A)", "MusicCast"],
+	"keywords": ["receiver", "amplifier", "musiccast", "yxc", "hdmi", "audio", "volume", "tuner"]
+}
