@@ -94,6 +94,8 @@ export default class YamahaYxcInstance extends InstanceBase {
 		this.unsupported = new Set()
 		this.legacyUnsupported = false
 		this.discovered = false
+		this.rediscoverRequested = false
+		this.cycling = null
 		this.lastPollOk = false
 		this.pollCount = 0
 		this.writeStamps = new Map()
@@ -146,6 +148,8 @@ export default class YamahaYxcInstance extends InstanceBase {
 
 	stop() {
 		this.generation++
+		this.cycling = null
+		this.rediscoverRequested = false
 		if (this.pollTimer) clearTimeout(this.pollTimer)
 		this.pollTimer = null
 		for (const t of this.refreshTimers.values()) clearTimeout(t)
@@ -237,9 +241,16 @@ export default class YamahaYxcInstance extends InstanceBase {
 	// ---------------------------------------------------------------- polling
 
 	async cycle(gen) {
-		if (gen !== this.generation || !this.client) return
+		// One cycle at a time. A cycle that is running schedules the next one when it ends.
+		if (gen !== this.generation || !this.client || this.cycling) return
+		const token = Symbol('cycle')
+		this.cycling = token
 		if (this.pollTimer) clearTimeout(this.pollTimer)
 		this.pollTimer = null
+		if (this.rediscoverRequested) {
+			this.rediscoverRequested = false
+			this.discovered = false
+		}
 		const started = Date.now()
 		try {
 			if (!this.discovered) await this.discover(gen)
@@ -252,15 +263,20 @@ export default class YamahaYxcInstance extends InstanceBase {
 			this.lastPollOk = false
 			if (err.kind === 'network') this.discovered = false
 			this.handleError(err)
+		} finally {
+			if (this.cycling === token) this.cycling = null
 		}
 		this.scheduleNext(gen)
 	}
 
 	scheduleNext(gen) {
 		if (gen !== this.generation) return
+		if (this.pollTimer) clearTimeout(this.pollTimer)
+		this.pollTimer = null
 		const interval = Number(this.config.pollInterval ?? 2000)
 		let delay
-		if (!this.lastPollOk) delay = 5000
+		if (this.rediscoverRequested) delay = 0
+		else if (!this.lastPollOk) delay = 5000
 		else if (interval > 0) delay = Math.max(250, interval)
 		else if (this.listener) delay = EVENT_KEEPALIVE_MS
 		else return
@@ -477,8 +493,9 @@ export default class YamahaYxcInstance extends InstanceBase {
 	/** Re-read features, names and status now (action "Re-read the receiver"). */
 	rediscover() {
 		if (!this.client) throw new Error('Enter the IP address of the receiver in the connection settings')
-		this.discovered = false
-		void this.cycle(this.generation)
+		// A cycle is running: the next one re-reads, straight after it.
+		this.rediscoverRequested = true
+		if (!this.cycling) void this.cycle(this.generation)
 	}
 
 	handleError(err) {

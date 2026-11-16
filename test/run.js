@@ -475,6 +475,39 @@ await step('IR code, custom request, re-read', async () => {
 	await waitFor(() => m.definitionCalls.presets > before, 2000, 're-discovery')
 })
 
+await step('re-read while a cycle runs: one cycle at a time, one poll chain', async () => {
+	let active = 0
+	let most = 0
+	const discover = m.discover.bind(m)
+	m.discover = async (...args) => {
+		active++
+		most = Math.max(most, active)
+		try {
+			return await discover(...args)
+		} finally {
+			active--
+		}
+	}
+	fake.delayStatusMs = 150
+	const infoBefore = fake.log.filter((e) => e.path?.endsWith('system/getDeviceInfo')).length
+	await run(m, 'refresh', {})
+	await run(m, 'refresh', {})
+	await sleep(20)
+	await run(m, 'refresh', {})
+	await waitFor(() => !m.cycling && m.discovered && !m.rediscoverRequested, 3000, 're-read done')
+	fake.delayStatusMs = 0
+	assert.equal(most, 1, 'never two cycles at once')
+	const infoAfter = fake.log.filter((e) => e.path?.endsWith('system/getDeviceInfo')).length
+	assert.ok(infoAfter - infoBefore >= 1 && infoAfter - infoBefore <= 2, `re-read ran ${infoAfter - infoBefore} times`)
+	// a single poll chain: poll interval 300 ms gives about 4 reads of main in 1.2 s, two chains about 8
+	await sleep(300)
+	const before = fake.log.filter((e) => e.path === '/YamahaExtendedControl/v1/main/getStatus').length
+	await sleep(1200)
+	const reads = fake.log.filter((e) => e.path === '/YamahaExtendedControl/v1/main/getStatus').length - before
+	assert.ok(reads <= 6, `${reads} status reads in 1.2 s`)
+	m.discover = discover
+})
+
 await step('a poll answer older than a write is ignored', async () => {
 	await run(m, 'mute', { zone: 'main', state: 'on' })
 	fake.state.main.mute = false // pretend the receiver still reported the old value
